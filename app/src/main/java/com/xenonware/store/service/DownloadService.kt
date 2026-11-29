@@ -149,13 +149,21 @@ class DownloadService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_START_DOWNLOAD) {
-            val pkg = intent.getStringExtra(EXTRA_PACKAGE_NAME) ?: return START_NOT_STICKY
+            val pkg = intent.getStringExtra(EXTRA_PACKAGE_NAME)
+            val url = intent.getStringExtra(EXTRA_DOWNLOAD_URL)
+            val destPath = intent.getStringExtra(EXTRA_DEST_PATH)
+            // Bail out early on missing/blank inputs. stopSelf() prevents leaking a
+            // started foreground service that never reaches startForeground().
+            if (pkg.isNullOrBlank() || url.isNullOrBlank() || destPath.isNullOrBlank() ||
+                (!url.startsWith("http://") && !url.startsWith("https://"))
+            ) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
             if (isDownloading(pkg)) {
                 return START_STICKY
             }
             val appName = intent.getStringExtra(EXTRA_APP_NAME) ?: pkg
-            val url = intent.getStringExtra(EXTRA_DOWNLOAD_URL) ?: return START_NOT_STICKY
-            val destPath = intent.getStringExtra(EXTRA_DEST_PATH) ?: return START_NOT_STICKY
             val isCustom = intent.getBooleanExtra(EXTRA_IS_CUSTOM, false)
 
             val destFile = File(destPath)
@@ -188,7 +196,15 @@ class DownloadService : Service() {
 
         // LAZY so the job is registered in activeJobs before it can run/finish.
         val job = serviceScope.launch(start = CoroutineStart.LAZY) {
-            val call = client.newCall(Request.Builder().url(url).build())
+            // Building the request can throw on an invalid URL, so keep it inside a
+            // guarded block and report a normal failure instead of crashing the process.
+            val request = try {
+                Request.Builder().url(url).build()
+            } catch (_: IllegalArgumentException) {
+                onDownloadFailed(pkg, appName, "Invalid download URL", destFile)
+                return@launch
+            }
+            val call = client.newCall(request)
             activeCalls[pkg] = call
             try {
                 ensureActive()

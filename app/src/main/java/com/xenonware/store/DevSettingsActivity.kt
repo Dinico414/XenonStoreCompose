@@ -1,7 +1,9 @@
 package com.xenonware.store
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatDelegate
@@ -29,7 +31,12 @@ class DevSettingsActivity : ComponentActivity() {
 
         devSettingsViewModel = ViewModelProvider(this)[DevSettingsViewModel::class.java]
 
-        enableEdgeToEdge()
+        // Keep the status and navigation bars transparent on API 29-34 (Android 15+
+        // enforces edge-to-edge, but older devices honour the theme's opaque bar colors).
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
+        )
 
         setContent {
             val activeNightMode by mainSettingsViewModel.activeNightModeFlag.collectAsState()

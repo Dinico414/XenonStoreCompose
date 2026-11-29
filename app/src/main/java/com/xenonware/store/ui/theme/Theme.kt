@@ -194,6 +194,11 @@ fun XenonTheme(
             val window = (view.context as Activity).window
             WindowCompat.setDecorFitsSystemWindows(window, false)
 
+            // On API 29+ the system may draw a translucent scrim behind the navigation
+            // bar (notably for three-button navigation). Disable it so the app's own
+            // background extends fully under the bar.
+            window.isNavigationBarContrastEnforced = false
+
             val insetsController = WindowCompat.getInsetsController(window, view)
             insetsController.isAppearanceLightStatusBars = !darkTheme
             insetsController.isAppearanceLightNavigationBars = !darkTheme

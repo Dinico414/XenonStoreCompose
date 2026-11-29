@@ -653,6 +653,35 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        // A newly added custom app has no release info yet, so its download URL is blank.
+        // Fetch it on demand instead of letting an empty URL reach OkHttp (which would crash).
+        if (item.downloadUrl.isBlank()) {
+            Log.d(TAG, "No download URL for ${item.packageName}. Fetching release info…")
+            viewModelScope.launch {
+                val resolved = withContext(Dispatchers.IO) {
+                    if (item.isCustom && item.githubUrl.isNotBlank() && item.owner.isNotBlank() && item.repo.isNotBlank()) {
+                        fetchGitHubReleaseSync(item, item.owner, item.repo)
+                    } else {
+                        null
+                    }
+                }
+
+                if (resolved != null && resolved.downloadUrl.isNotBlank()) {
+                    val updated = _customStoreItems.value.map {
+                        if (it.packageName == item.packageName) resolved else it
+                    }
+                    sharedPreferenceManager.saveCustomStoreItems(updated)
+                    _customStoreItems.value = updated
+                    filterItems()
+                    // Retry now that we have a valid URL.
+                    installApp(resolved, context)
+                } else {
+                    _error.value = "Couldn't find a downloadable release for ${item.getName(getCurrentLanguage(context.resources))}."
+                }
+            }
+            return
+        }
+
         val existingApk = getDownloadedApkFile(context, item)
         if (existingApk != null) {
             viewModelScope.launch {
@@ -1235,7 +1264,9 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
                 currentApps.add(newApp)
             }
             sharedPreferenceManager.saveCustomStoreItems(currentApps)
-            loadCustomStoreItems()
+            // Fetch the release info immediately so the new app has a download URL
+            // (and version) available right away, without waiting for a full refresh.
+            loadCustomStoreItems(fetchReleases = true)
         }
     }
 
